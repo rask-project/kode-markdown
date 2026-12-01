@@ -5,23 +5,22 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 import Kode.Sdk
+import Rask.Platform
 
 // Markdown's formatting bar, under a split's bar (the manifest's toolbar).
-Rectangle {
+Item {
     id: toolbar
 
     // Kode's: the split's editor.
     property ViewRef view
 
     implicitHeight: 32
-    color: Qt.alpha(palette.window, 0.6)
-
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: Qt.alpha(toolbar.palette.windowText, 0.1)
+        color: Qt.alpha(SystemColors.label, 0.1)
     }
 
     component Separator: Rectangle {
@@ -29,7 +28,7 @@ Rectangle {
         Layout.preferredHeight: 16
         Layout.leftMargin: 4
         Layout.rightMargin: 4
-        color: Qt.alpha(toolbar.palette.windowText, 0.15)
+        color: Qt.alpha(SystemColors.label, 0.15)
     }
 
     Flickable {

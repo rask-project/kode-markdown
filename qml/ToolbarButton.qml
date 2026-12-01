@@ -1,9 +1,12 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
 
-// A flat button with an SF Symbol, as Kode's bars have.
+import Rask.Controls
+import Rask.Platform
+
+// A flat button with an SF Symbol, as Kode's bars have (Rask's
+// ToolbarButton is the title bar's capsule), its help tag Rask's.
 T.ToolButton {
     id: button
 
@@ -16,13 +19,14 @@ T.ToolButton {
     hoverEnabled: true
     icon.width: 15
     icon.height: 15
-    ToolTip.visible: hovered && toolTip !== ""
-    ToolTip.delay: 600
-    ToolTip.text: toolTip
+
+    HelpTag {
+        text: button.toolTip
+    }
 
     background: Rectangle {
         radius: 6
-        color: button.hovered ? Qt.alpha(button.palette.windowText, button.down ? 0.16 : 0.08) : "transparent"
+        color: button.hovered ? Qt.alpha(SystemColors.label, button.down ? 0.16 : 0.08) : "transparent"
     }
 
     contentItem: IconImage {
@@ -30,7 +34,7 @@ T.ToolButton {
         sourceSize.width: button.icon.width
         sourceSize.height: button.icon.height
         fillMode: Image.Pad
-        color: button.checked ? button.palette.accent : button.palette.windowText
+        color: button.checked ? SystemColors.controlAccent : SystemColors.label
         opacity: button.hovered || button.checked ? 1 : 0.8
     }
 }

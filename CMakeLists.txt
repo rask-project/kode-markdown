@@ -45,7 +45,7 @@ qt_add_qml_module(kodeplugin_markdown
     VERSION 1.0
     PLUGIN_TARGET kodeplugin_markdown
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/KodePlugins/Markdown"
-    IMPORT_PATH "${KODE_BUILD_DIR}/sdk/qml"
+    IMPORT_PATH "${KODE_BUILD_DIR}/sdk/qml" "${KODE_BUILD_DIR}/external/rask/qml"
     QML_FILES qml/Toolbar.qml qml/ToolbarButton.qml
     SOURCES
         src/MarkdownPresenter.h
