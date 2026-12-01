@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import Kode.Sdk
@@ -22,6 +23,27 @@ Item {
         anchors.bottom: parent.bottom
         height: 1
         color: Qt.alpha(SystemColors.label, 0.1)
+    }
+
+    // Made when chosen, gone when closed.
+    Loader {
+        id: imageDialog
+
+        active: false
+        sourceComponent: FileDialog {
+            title: qsTr("Insert Image")
+            nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.gif *.svg *.webp *.bmp *.tif *.tiff *.heic)")]
+            currentFolder: {
+                const url = toolbar.view?.document?.url.toString() ?? "";
+                return url.startsWith("file:") ? url.substring(0, url.lastIndexOf("/")) : "";
+            }
+            Component.onCompleted: open()
+            onAccepted: {
+                Formatting.insertImage(toolbar.view, selectedFile);
+                imageDialog.active = false;
+            }
+            onRejected: imageDialog.active = false
+        }
     }
 
     component Separator: BarSeparator {
@@ -144,7 +166,7 @@ Item {
             BarButton {
                 icon.name: "photo"
                 toolTip: qsTr("Image")
-                onClicked: Formatting.insertLink(toolbar.view, true)
+                onClicked: imageDialog.active = true
             }
             BarButton {
                 id: tableButton

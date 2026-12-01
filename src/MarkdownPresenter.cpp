@@ -27,7 +27,7 @@ void MarkdownPresenter::follow()
 void MarkdownPresenter::parse()
 {
     sdk::DocumentRef const *const ref{document()};
-    QList<sdk::LineLook> looks{ref != nullptr ? lookLines(ref->text()) : QList<sdk::LineLook>{}};
+    QList<sdk::LineLook> looks{ref != nullptr ? lookLines(ref->text(), ref->url()) : QList<sdk::LineLook>{}};
     if (looks == m_looks) {
         return;
     }

@@ -3,6 +3,7 @@
 #include <Kode/Sdk/ViewRef.h>
 
 #include <QObject>
+#include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace kode::plugins::markdown
@@ -27,6 +28,8 @@ public:
     Q_INVOKABLE static void toggleList(kode::sdk::ViewRef *view, const QString &kind);
     // [selection](url), the url selected; ![…](…) for an image.
     Q_INVOKABLE static void insertLink(kode::sdk::ViewRef *view, bool image);
+    // An image file, its path relative to the document's folder.
+    Q_INVOKABLE static void insertImage(kode::sdk::ViewRef *view, const QUrl &file);
     Q_INVOKABLE static void insertTable(kode::sdk::ViewRef *view, qint32 rows, qint32 columns);
     // The selected lines fenced, or an empty block.
     Q_INVOKABLE static void insertCodeBlock(kode::sdk::ViewRef *view);

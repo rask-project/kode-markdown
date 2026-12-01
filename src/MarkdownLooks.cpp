@@ -3,8 +3,12 @@
 #include <md4c.h>
 
 #include <QByteArray>
+#include <QFileInfo>
+#include <QRegularExpression>
 
 #include <algorithm>
+#include <array>
+#include <ranges>
 
 using namespace Qt::StringLiterals;
 
@@ -48,6 +52,98 @@ struct Container {
     bool ordered{false};
     bool firstLine{true};
 };
+
+// An HTML element open in the text: its name and style.
+struct HtmlSpan {
+    QString name;
+    quint32 style{0};
+    bool centered{false};
+};
+
+struct HtmlTag {
+    QString name;
+    QString attributes;
+    bool closing{false};
+};
+
+bool isVoidElement(QStringView name)
+{
+    static constexpr std::array voids{u"img", u"br", u"hr", u"source", u"input", u"meta", u"link", u"wbr", u"col"};
+    return std::ranges::any_of(voids, [name](QStringView candidate) { return name == candidate; });
+}
+
+quint32 htmlStyle(QStringView name)
+{
+    static constexpr std::array<std::pair<QStringView, quint32>, 18> styles{{
+        {u"b", Look::Bold},
+        {u"strong", Look::Bold},
+        {u"h1", Look::Bold},
+        {u"h2", Look::Bold},
+        {u"h3", Look::Bold},
+        {u"h4", Look::Bold},
+        {u"h5", Look::Bold},
+        {u"h6", Look::Bold},
+        {u"i", Look::Italic},
+        {u"em", Look::Italic},
+        {u"u", Look::Underline},
+        {u"ins", Look::Underline},
+        {u"s", Look::Strikethrough},
+        {u"del", Look::Strikethrough},
+        {u"code", Look::Code},
+        {u"kbd", Look::Key},
+        {u"mark", Look::Highlight},
+        {u"sup", Look::Superscript},
+    }};
+    if (name == u"sub") {
+        return Look::Subscript;
+    }
+    if (name == u"a") {
+        return Look::Link;
+    }
+    const auto found{std::ranges::find_if(styles, [name](const auto &entry) { return entry.first == name; })};
+    return found != styles.end() ? found->second : 0U;
+}
+
+// An attribute's value in a tag's attributes ("" when missing).
+QString htmlAttribute(const QString &attributes, QStringView name)
+{
+    static const QRegularExpression pattern{uR"re(([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))re"_s};
+    for (const QRegularExpressionMatch &match : pattern.globalMatch(attributes)) {
+        if (match.capturedView(1).compare(name, Qt::CaseInsensitive) == 0) {
+            for (const qint32 group : {2, 3, 4}) {
+                if (match.capturedStart(group) >= 0) {
+                    return match.captured(group);
+                }
+            }
+        }
+    }
+    return {};
+}
+
+HtmlTag parseTag(QStringView tag)
+{
+    // tag: from '<' to '>' (excluded).
+    HtmlTag parsed{};
+    qsizetype at{1};
+    if (at < tag.size() && tag.at(at) == u'/') {
+        parsed.closing = true;
+        ++at;
+    }
+    const qsizetype nameStart{at};
+    while (at < tag.size() && (tag.at(at).isLetterOrNumber() || tag.at(at) == u'-')) {
+        ++at;
+    }
+    parsed.name = tag.sliced(nameStart, at - nameStart).toString().toLower();
+    parsed.attributes = tag.sliced(at).toString();
+    return parsed;
+}
+
+qint32 pixels(const QString &value)
+{
+    bool ok{false};
+    const qint32 number{value.trimmed().remove("px"_L1).toInt(&ok)};
+    return ok && number > 0 ? number : 0;
+}
 
 struct LinkSpan {
     QString target;
@@ -118,7 +214,7 @@ quint32 spanStyle(MD_SPANTYPE type)
 class Builder
 {
 public:
-    explicit Builder(const QString &text);
+    Builder(const QString &text, const QUrl &base);
 
     QList<Look> build();
 
@@ -155,10 +251,17 @@ private:
     void markAdmonition();
     void coverLabel(const MD_ATTRIBUTE &label);
     void leaveLink();
+    // An image's file URL ("" when it is not a local file that exists).
+    [[nodiscard]] QString imageSource(const QString &source) const;
+    void addImage(qint32 at, const QString &source, qint32 width, qint32 height);
+    void html(qint32 start, qint32 end);
+    void htmlTag(qint32 start, QStringView tag);
+    [[nodiscard]] quint32 currentStyle(MD_TEXTTYPE type) const;
     void strayLines();
     [[nodiscard]] QList<Look> looks();
 
     QString m_text;
+    QUrl m_base;
     QByteArray m_utf8;
     // Each byte's character, in UTF-16 positions.
     QList<qint32> m_positions;
@@ -172,6 +275,7 @@ private:
     QList<bool> m_lists;
     QList<quint32> m_spans;
     QList<LinkSpan> m_links;
+    QList<HtmlSpan> m_html;
     qint32 m_cursor{0};
     qint32 m_leafFirst{-1};
     qint32 m_leafLast{-1};
@@ -184,7 +288,7 @@ private:
     QChar m_fence;
 };
 
-Builder::Builder(const QString &text) : m_text{text}, m_utf8{text.toUtf8()}
+Builder::Builder(const QString &text, const QUrl &base) : m_text{text}, m_base{base}, m_utf8{text.toUtf8()}
 {
     m_positions.resize(m_utf8.size() + 1);
     qint32 position{0};
@@ -688,6 +792,7 @@ int Builder::leaveBlock(MD_BLOCKTYPE type)
     if (type == MD_BLOCK_H || type == MD_BLOCK_CODE || type == MD_BLOCK_TABLE || type == MD_BLOCK_P ||
         type == MD_BLOCK_HTML || type == MD_BLOCK_HR) {
         m_leaf = MD_BLOCK_DOC;
+        m_html.clear();
     }
     return 0;
 }
@@ -701,9 +806,24 @@ int Builder::enterSpan(MD_SPANTYPE type, const void *detail)
         m_links.emplace_back(LinkSpan{.target = linkTarget(string(link->href))});
         break;
     }
-    case MD_SPAN_IMG:
-        m_links.emplace_back(LinkSpan{.target = string(static_cast<const MD_SPAN_IMG_DETAIL *>(detail)->src)});
+    case MD_SPAN_IMG: {
+        const MD_ATTRIBUTE &src{static_cast<const MD_SPAN_IMG_DETAIL *>(detail)->src};
+        const qint32 at{position(src.text)};
+        const QString source{imageSource(string(src))};
+        if (source.isEmpty() || at < 0) {
+            // Not shown: its alternative text a link, its target faint.
+            m_links.emplace_back(LinkSpan{.target = string(src)});
+            if (const qint32 end{position(src.text + src.size)}; at >= 0 && end > at) {
+                fix(at, end, Look::Faint);
+            }
+            break;
+        }
+        // Shown: its alternative text hidden.
+        m_spans.last() = Look::Hidden;
+        m_links.emplace_back(LinkSpan{});
+        addImage(at, source, 0, 0);
         break;
+    }
     case MD_SPAN_WIKILINK: {
         QString target{string(static_cast<const MD_SPAN_WIKILINK_DETAIL *>(detail)->target)};
         if (!target.contains(u'.')) {
@@ -739,19 +859,120 @@ int Builder::text(MD_TEXTTYPE type, const MD_CHAR *data, MD_SIZE size)
     if (start < 0 || end < start || type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) {
         return 0;
     }
-    quint32 style{0};
-    if (m_leaf != MD_BLOCK_CODE) {
-        style = std::ranges::fold_left(m_spans, type == MD_TEXT_HTML ? Look::Faint : 0U, std::bit_or{});
-    }
-    cover(start, end, style);
+    const bool centered{std::ranges::any_of(m_html, &HtmlSpan::centered)};
     for (qint32 line{lineOf(start)}; line <= lineOf(std::max(start, end - 1)); ++line) {
         attribute(line);
+        if (centered) {
+            m_looks[line].block |= Look::Centered;
+        }
+    }
+    if (type == MD_TEXT_HTML && m_leaf != MD_BLOCK_CODE) {
+        html(start, end);
+    } else {
+        cover(start, end, currentStyle(type));
     }
     for (LinkSpan &link : m_links) {
         link.first = link.first < 0 ? start : std::min(link.first, start);
         link.last = std::max(link.last, end);
     }
     return 0;
+}
+
+quint32 Builder::currentStyle(MD_TEXTTYPE type) const
+{
+    if (m_leaf == MD_BLOCK_CODE || type == MD_TEXT_CODE) {
+        return m_leaf == MD_BLOCK_CODE ? 0U : std::ranges::fold_left(m_spans, 0U, std::bit_or{});
+    }
+    const quint32 spans{std::ranges::fold_left(m_spans, 0U, std::bit_or{})};
+    return std::ranges::fold_left(m_html, spans, [](quint32 style, const HtmlSpan &span) {
+        return style | span.style;
+    });
+}
+
+QString Builder::imageSource(const QString &source) const
+{
+    const QUrl url{m_base.resolved(QUrl{source})};
+    return url.isLocalFile() && QFileInfo::exists(url.toLocalFile()) ? url.toString() : QString{};
+}
+
+void Builder::addImage(qint32 at, const QString &source, qint32 width, qint32 height)
+{
+    const qint32 line{lineOf(at)};
+    m_looks[line].images.emplace_back(Look::Image{
+        .source = source,
+        .start = at - m_lineStarts.at(line),
+        .length = 0,
+        .width = width,
+        .height = height
+    });
+}
+
+// HTML's text: its tags hidden and applied, the text between them styled.
+void Builder::html(qint32 start, qint32 end)
+{
+    qint32 at{start};
+    while (at < end) {
+        const auto open{m_text.indexOf(u'<', at)};
+        const qint32 textEnd{open < 0 || open >= end ? end : static_cast<qint32>(open)};
+        if (textEnd > at) {
+            cover(at, textEnd, currentStyle(MD_TEXT_NORMAL));
+        }
+        if (textEnd >= end) {
+            return;
+        }
+        const bool comment{QStringView{m_text}.sliced(textEnd).startsWith(u"<!--")};
+        const auto close{comment ? m_text.indexOf("-->"_L1, textEnd) : m_text.indexOf(u'>', textEnd)};
+        const qint32 tagEnd{close < 0 || close >= end ? end : static_cast<qint32>(close) + (comment ? 3 : 1)};
+        cover(textEnd, tagEnd, Look::Hidden);
+        if (!comment) {
+            htmlTag(textEnd, QStringView{m_text}.sliced(textEnd, tagEnd - textEnd).chopped(1));
+        }
+        at = tagEnd;
+    }
+}
+
+void Builder::htmlTag(qint32 start, QStringView tag)
+{
+    const HtmlTag parsed{parseTag(tag)};
+    if (parsed.name.isEmpty()) {
+        return;
+    }
+    if (parsed.closing) {
+        const auto open{std::ranges::find(m_html | std::views::reverse, parsed.name, &HtmlSpan::name)};
+        if (open == (m_html | std::views::reverse).end()) {
+            return;
+        }
+        if (parsed.name == "a"_L1 && !m_links.isEmpty()) {
+            leaveLink();
+        }
+        m_html.remove(std::distance(m_html.begin(), open.base()) - 1);
+        return;
+    }
+    if (parsed.name == "img"_L1) {
+        if (const QString source{imageSource(htmlAttribute(parsed.attributes, u"src"))}; !source.isEmpty()) {
+            addImage(
+                start,
+                source,
+                pixels(htmlAttribute(parsed.attributes, u"width")),
+                pixels(htmlAttribute(parsed.attributes, u"height"))
+            );
+        }
+        return;
+    }
+    if (isVoidElement(parsed.name) || parsed.attributes.trimmed().endsWith(u'/')) {
+        return;
+    }
+    if (parsed.name == "a"_L1) {
+        m_links.emplace_back(LinkSpan{.target = linkTarget(htmlAttribute(parsed.attributes, u"href"))});
+    }
+    const bool centered{
+        parsed.name == "center"_L1 ||
+        htmlAttribute(parsed.attributes, u"align").compare("center"_L1, Qt::CaseInsensitive) == 0
+    };
+    if (centered) {
+        m_looks[lineOf(start)].block |= Look::Centered;
+    }
+    m_html.emplace_back(HtmlSpan{.name = parsed.name, .style = htmlStyle(parsed.name), .centered = centered});
 }
 
 quint32 Builder::finalStyle(qint32 line, qint32 position) const
@@ -832,9 +1053,9 @@ QList<Look> Builder::build()
 
 } // namespace
 
-QList<sdk::LineLook> lookLines(const QString &text)
+QList<sdk::LineLook> lookLines(const QString &text, const QUrl &base)
 {
-    return Builder{text}.build();
+    return Builder{text, base}.build();
 }
 
 } // namespace kode::plugins::markdown

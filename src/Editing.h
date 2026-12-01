@@ -22,6 +22,8 @@ struct Result {
 [[nodiscard]] Result quote(const QString &text, qint64 start, qint64 end);
 [[nodiscard]] Result list(const QString &text, qint64 start, qint64 end, const QString &kind);
 [[nodiscard]] Result link(const QString &text, qint64 start, qint64 end, bool image);
+// ![selection, else the file's name](path), the alternative text selected.
+[[nodiscard]] Result image(const QString &text, qint64 start, qint64 end, const QString &path);
 [[nodiscard]] Result table(const QString &text, qint64 start, qint64 end, qint32 rows, qint32 columns);
 [[nodiscard]] Result codeBlock(const QString &text, qint64 start, qint64 end);
 [[nodiscard]] Result rule(const QString &text, qint64 start, qint64 end);

@@ -5,8 +5,9 @@ as you write it, in the editor itself. No preview beside the text. Only the
 line with the caret shows its syntax, and a formatting bar sits under the
 split's bar.
 
-- **Live preview**: headings, **bold**, *italic*, ~~strikethrough~~,
-  ==highlights==, `code`, links (⌘click opens them), images' text,
+- **Live preview**: headings, **bold**, _italic_, ~~strikethrough~~,
+  ==highlights==, `code`, links (⌘click opens them), images (local files; the bar's button picks
+  one), HTML's tags (`<kbd>`, `<b>`, `<img>`, `align="center"`…),
   lists with bullets, task lists with checkboxes (a click toggles them),
   quotes and GitHub's alerts (`> [!NOTE]`), tables with aligned columns,
   fenced code blocks with their language's highlighting, rules,

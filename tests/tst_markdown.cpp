@@ -1,6 +1,8 @@
 #include "Editing.h"
 #include "MarkdownLooks.h"
 
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -165,6 +167,48 @@ private slots:
         QCOMPARE(applied(wrapped, editing::wrap(wrapped, 0, 7, u"**"_s)), text);
     }
 
+    void htmlTags()
+    {
+        const QString line{u"<kbd>K</kbd> <b>b</b> H<sub>2</sub>O, <a href=\"https://x.org\">a link</a>."_s};
+        const LineLook look{markdown::lookLines(line).at(0)};
+        QCOMPARE(styled(line, look, LineLook::Key), u"K"_s);
+        QCOMPARE(styled(line, look, LineLook::Bold), u"b"_s);
+        QCOMPARE(styled(line, look, LineLook::Subscript), u"2"_s);
+        QCOMPARE(styled(line, look, LineLook::Link), u"a link"_s);
+        QCOMPARE(look.targets.size(), 1);
+        QCOMPARE(look.targets.at(0).target, u"https://x.org"_s);
+        QCOMPARE(
+            styled(line, look, LineLook::Hidden),
+            u"<kbd></kbd><b></b><sub></sub><a href=\"https://x.org\"></a>"_s
+        );
+    }
+
+    void images()
+    {
+        const QTemporaryDir folder;
+        QFile file{folder.filePath(u"i.png"_s)};
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        const QUrl base{QUrl::fromLocalFile(folder.filePath(u"doc.md"_s))};
+        const QString text{
+            u"<p align=\"center\"><img src=\"i.png\" width=\"128\"></p>\n\n![alt](i.png)\n\n![](missing.png)\n"_s
+        };
+        const QList<LineLook> looks{markdown::lookLines(text, base)};
+        QCOMPARE(looks.at(0).images.size(), 1);
+        QCOMPARE(looks.at(0).images.at(0).source, QUrl::fromLocalFile(file.fileName()).toString());
+        QCOMPARE(looks.at(0).images.at(0).width, 128);
+        QVERIFY((looks.at(0).block & LineLook::Centered) != 0U);
+        QCOMPARE(looks.at(2).images.size(), 1);
+        QCOMPARE(styled(u"![alt](i.png)"_s, looks.at(2), LineLook::Hidden), u"![alt](i.png)"_s);
+        QVERIFY(looks.at(4).images.isEmpty());
+        const QList<LineLook> div{
+            markdown::lookLines(u"<div align=\"center\">\n  <img src=\"i.png\"> <img src=\"i.png\">\n</div>\n"_s, base)
+        };
+        QCOMPARE(div.at(1).images.size(), 2);
+        QVERIFY((div.at(1).block & LineLook::Centered) != 0U);
+        QCOMPARE(styled(u"![](missing.png)"_s, looks.at(4), LineLook::Faint), u"![](missing.png)"_s);
+    }
+
     void lines()
     {
         const QString text{u"a\nb\n"_s};
@@ -185,6 +229,8 @@ private slots:
         QCOMPARE(applied(u""_s, table), u"| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"_s);
         QCOMPARE(table.selectStart, 2);
         QCOMPARE(applied(text, editing::link(text, 0, 4, false)), u"[text](url)"_s);
+        QCOMPARE(applied(text, editing::image(text, 4, 4, u"a b/c.png"_s)), u"text![c](a%20b/c.png)"_s);
+        QCOMPARE(applied(text, editing::image(text, 0, 4, u"c.png"_s)), u"![text](c.png)"_s);
         QCOMPARE(applied(text, editing::footnote(text, 4, 4)), u"text[^1]\n\n[^1]: "_s);
         QCOMPARE(applied(text, editing::codeBlock(text, 0, 4)), u"```\ntext\n```"_s);
     }

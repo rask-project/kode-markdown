@@ -2,6 +2,9 @@
 
 #include "Editing.h"
 
+#include <QDir>
+#include <QFileInfo>
+
 #include <functional>
 
 #include <Kode/Sdk/DocumentRef.h>
@@ -58,6 +61,21 @@ void Formatting::insertLink(sdk::ViewRef *view, bool image)
 {
     apply(view, [image](const QString &text, qint64 start, qint64 end) {
         return editing::link(text, start, end, image);
+    });
+}
+
+void Formatting::insertImage(sdk::ViewRef *view, const QUrl &file)
+{
+    if (view == nullptr || view->document() == nullptr || !file.isLocalFile()) {
+        return;
+    }
+    const QUrl document{view->document()->url()};
+    const QString path{
+        document.isLocalFile() ? QFileInfo{document.toLocalFile()}.dir().relativeFilePath(file.toLocalFile())
+                               : file.toLocalFile()
+    };
+    apply(view, [&path](const QString &text, qint64 start, qint64 end) {
+        return editing::image(text, start, end, path);
     });
 }
 

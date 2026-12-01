@@ -1,5 +1,7 @@
 #include "Editing.h"
 
+#include <QFileInfo>
+
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -251,6 +253,19 @@ Result link(const QString &text, qint64 start, qint64 end, bool image)
         .edits = {sdk::Edit{.position = start, .count = end - start, .text = body}},
         .selectStart = url,
         .selectEnd = url + 3,
+    };
+}
+
+Result image(const QString &text, qint64 start, qint64 end, const QString &path)
+{
+    const QString selected{text.sliced(start, end - start)};
+    const QString alt{selected.isEmpty() ? QFileInfo{path}.completeBaseName() : selected};
+    // A destination is one word: its spaces escaped.
+    const QString body{u"!["_s + alt + u"]("_s + QString{path}.replace(u' ', "%20"_L1) + u')'};
+    return Result{
+        .edits = {sdk::Edit{.position = start, .count = end - start, .text = body}},
+        .selectStart = start + 2,
+        .selectEnd = start + 2 + alt.size(),
     };
 }
 
