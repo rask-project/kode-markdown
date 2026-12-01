@@ -5,6 +5,8 @@ as you write it, in the editor itself. No preview beside the text. Only the
 line with the caret shows its syntax, and a formatting bar sits under the
 split's bar.
 
+![A Markdown document in Kode: the formatting bar, the icon centered, headings, emphasis, key caps, an alert, a task list, a table and a code block](docs/images/live-preview.png)
+
 - **Live preview**: headings, **bold**, _italic_, ~~strikethrough~~,
   ==highlights==, `code`, links (⌘click opens them), images (local files; the bar's button picks
   one), HTML's tags (`<kbd>`, `<b>`, `<img>`, `align="center"`…),
@@ -54,3 +56,5 @@ ctest --test-dir build --output-on-failure
   selection. `src/Formatting` (QML singleton) applies them to the view.
 - `qml/Toolbar.qml`: the bar, with `Rask.Controls`' `BarButton`s.
 - `tests/tst_markdown.cpp`: looks and edits.
+- `docs/images/live-preview.png`: the README's image, of `docs/demo/Notes.md`
+  opened in Kode with this plugin (`--plugin-folder build`).
