@@ -51,5 +51,5 @@ ctest --test-dir build --output-on-failure
   each edit.
 - `src/Editing`: the toolbar's edits, as pure functions of a text and its
   selection. `src/Formatting` (QML singleton) applies them to the view.
-- `qml/Toolbar.qml`, `qml/ToolbarButton.qml`: the bar.
+- `qml/Toolbar.qml`: the bar, with `Rask.Controls`' `BarButton`s.
 - `tests/tst_markdown.cpp`: looks and edits.

@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 import Kode.Sdk
+import Rask.Controls
 import Rask.Platform
 
 // Markdown's formatting bar, under a split's bar (the manifest's toolbar).
@@ -23,12 +24,9 @@ Item {
         color: Qt.alpha(SystemColors.label, 0.1)
     }
 
-    component Separator: Rectangle {
-        Layout.preferredWidth: 1
-        Layout.preferredHeight: 16
+    component Separator: BarSeparator {
         Layout.leftMargin: 4
         Layout.rightMargin: 4
-        color: Qt.alpha(SystemColors.label, 0.15)
     }
 
     Flickable {
@@ -46,7 +44,7 @@ Item {
             height: parent.height
             spacing: 1
 
-            ToolbarButton {
+            BarButton {
                 id: headingButton
 
                 icon.name: "textformat.size"
@@ -77,37 +75,37 @@ Item {
 
             Separator {}
 
-            ToolbarButton {
+            BarButton {
                 icon.name: "bold"
                 toolTip: qsTr("Bold")
                 onClicked: Formatting.toggleWrap(toolbar.view, "**")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "italic"
                 toolTip: qsTr("Italic")
                 onClicked: Formatting.toggleWrap(toolbar.view, "*")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "strikethrough"
                 toolTip: qsTr("Strikethrough")
                 onClicked: Formatting.toggleWrap(toolbar.view, "~~")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "highlighter"
                 toolTip: qsTr("Highlight")
                 onClicked: Formatting.toggleWrap(toolbar.view, "==")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "chevron.left.forwardslash.chevron.right"
                 toolTip: qsTr("Code")
                 onClicked: Formatting.toggleWrap(toolbar.view, "`")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "textformat.superscript"
                 toolTip: qsTr("Superscript")
                 onClicked: Formatting.toggleWrap(toolbar.view, "^")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "textformat.subscript"
                 toolTip: qsTr("Subscript")
                 onClicked: Formatting.toggleWrap(toolbar.view, "~")
@@ -115,22 +113,22 @@ Item {
 
             Separator {}
 
-            ToolbarButton {
+            BarButton {
                 icon.name: "list.bullet"
                 toolTip: qsTr("Bulleted List")
                 onClicked: Formatting.toggleList(toolbar.view, "bullet")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "list.number"
                 toolTip: qsTr("Numbered List")
                 onClicked: Formatting.toggleList(toolbar.view, "number")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "checklist"
                 toolTip: qsTr("Task List")
                 onClicked: Formatting.toggleList(toolbar.view, "task")
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "text.quote"
                 toolTip: qsTr("Quote")
                 onClicked: Formatting.toggleQuote(toolbar.view)
@@ -138,17 +136,17 @@ Item {
 
             Separator {}
 
-            ToolbarButton {
+            BarButton {
                 icon.name: "link"
                 toolTip: qsTr("Link")
                 onClicked: Formatting.insertLink(toolbar.view, false)
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "photo"
                 toolTip: qsTr("Image")
                 onClicked: Formatting.insertLink(toolbar.view, true)
             }
-            ToolbarButton {
+            BarButton {
                 id: tableButton
 
                 icon.name: "tablecells"
@@ -172,22 +170,22 @@ Item {
                     }
                 }
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "curlybraces"
                 toolTip: qsTr("Code Block")
                 onClicked: Formatting.insertCodeBlock(toolbar.view)
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "function"
                 toolTip: qsTr("Math")
                 onClicked: Formatting.insertMath(toolbar.view)
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "text.append"
                 toolTip: qsTr("Footnote")
                 onClicked: Formatting.insertFootnote(toolbar.view)
             }
-            ToolbarButton {
+            BarButton {
                 icon.name: "minus"
                 toolTip: qsTr("Horizontal Rule")
                 onClicked: Formatting.insertRule(toolbar.view)
@@ -195,7 +193,7 @@ Item {
 
             Separator {}
 
-            ToolbarButton {
+            BarButton {
                 icon.name: toolbar.view && toolbar.view.presenting ? "eye" : "eye.slash"
                 toolTip: qsTr("Show as Formatted Text")
                 checkable: true
