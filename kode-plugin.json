@@ -1,0 +1,21 @@
+{
+  "id": "markdown",
+  "name": "Markdown",
+  "version": "0.1.0",
+  "description": "Markdown as it reads: formatted while you write it (only the line being edited shows its syntax), with a formatting bar.",
+  "license": "MIT",
+  "sdk": "1.1",
+  "module": "KodePlugins.Markdown",
+  "icon": "text.document",
+  "activation": {
+    "syntaxes": ["Markdown"]
+  },
+  "contributes": {
+    "toolbars": [
+      { "syntaxes": ["Markdown"], "component": "Toolbar" }
+    ],
+    "presenters": [
+      { "syntaxes": ["Markdown"], "component": "MarkdownPresenter" }
+    ]
+  }
+}

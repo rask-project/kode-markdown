@@ -1,0 +1,195 @@
+#include "Editing.h"
+#include "MarkdownLooks.h"
+
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using kode::sdk::LineLook;
+namespace markdown = kode::plugins::markdown;
+namespace editing = kode::plugins::markdown::editing;
+
+namespace
+{
+
+// The line's characters of `style`, as a string ("**a**" → Hidden "****").
+QString styled(const QString &line, const LineLook &look, quint32 style)
+{
+    QString out;
+    for (const LineLook::Span &span : look.spans) {
+        if ((span.style & style) != 0U) {
+            out += line.sliced(span.start, span.length);
+        }
+    }
+    return out;
+}
+
+QString applied(const QString &text, const editing::Result &result)
+{
+    QString out{text};
+    for (auto edit{result.edits.crbegin()}; edit != result.edits.crend(); ++edit) {
+        out.replace(edit->position, edit->count, edit->text);
+    }
+    return out;
+}
+
+} // namespace
+
+class TestMarkdown : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void emphasisHidesItsMarkers()
+    {
+        const QString line{u"a **bold** and *it* ~~gone~~ ==mark== `code`"_s};
+        const QList<LineLook> looks{markdown::lookLines(line)};
+        QCOMPARE(looks.size(), 1);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Hidden), u"******~~~~====``"_s);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Bold), u"bold"_s);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Italic), u"it"_s);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Strikethrough), u"gone"_s);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Highlight), u"mark"_s);
+        QCOMPARE(styled(line, looks.at(0), LineLook::Code), u"code"_s);
+    }
+
+    void headings()
+    {
+        const QString text{u"# One\n\nTwo\n---\n\n###### Six ##\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        QCOMPARE(looks.at(0).heading, 1);
+        QCOMPARE(styled(u"# One"_s, looks.at(0), LineLook::Hidden), u"# "_s);
+        QCOMPARE(looks.at(2).heading, 2);
+        QCOMPARE(looks.at(3).heading, 0);
+        QCOMPARE(styled(u"---"_s, looks.at(3), LineLook::Hidden), u"---"_s);
+        QCOMPARE(looks.at(3).block, 0U);
+        QCOMPARE(looks.at(5).heading, 6);
+    }
+
+    void links()
+    {
+        const QString line{u"see [the site](https://example.org \"t\") and [[Notes]] or www.example.org"_s};
+        const LineLook look{markdown::lookLines(line).at(0)};
+        QCOMPARE(styled(line, look, LineLook::Link), u"the siteNoteswww.example.org"_s);
+        QCOMPARE(look.targets.size(), 3);
+        QCOMPARE(look.targets.at(0).target, u"https://example.org"_s);
+        QCOMPARE(line.sliced(look.targets.at(0).start, look.targets.at(0).length), u"the site"_s);
+        QCOMPARE(look.targets.at(1).target, u"Notes.md"_s);
+        QVERIFY(look.targets.at(2).target.startsWith("http"_L1));
+    }
+
+    void listsAndTasks()
+    {
+        const QString text{u"- one\n  - two\n- [ ] todo\n- [x] done\n1. first\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        QCOMPARE(looks.at(0).marks.size(), 1);
+        QCOMPARE(looks.at(0).marks.at(0).kind, LineLook::Mark::Bullet);
+        QCOMPARE(looks.at(0).marks.at(0).level, 0);
+        QCOMPARE(looks.at(1).marks.at(0).start, 2);
+        QCOMPARE(looks.at(1).marks.at(0).level, 1);
+        const auto task{looks.at(2).marks.at(0)};
+        QCOMPARE(task.kind, LineLook::Mark::Task);
+        QCOMPARE(task.start, 2);
+        QCOMPARE(task.replacement, u"[x]"_s);
+        QCOMPARE(looks.at(3).marks.at(0).kind, LineLook::Mark::DoneTask);
+        QCOMPARE(looks.at(3).marks.at(0).replacement, u"[ ]"_s);
+        QVERIFY(looks.at(4).marks.isEmpty());
+    }
+
+    void quotesAndAlerts()
+    {
+        const QString text{u"> quoted\n> > deeper\n\n> [!NOTE]\n> careful\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        QCOMPARE(looks.at(0).marks.size(), 1);
+        QCOMPARE(looks.at(0).marks.at(0).kind, LineLook::Mark::QuoteBar);
+        QCOMPARE(looks.at(1).marks.size(), 2);
+        QCOMPARE(styled(u"> [!NOTE]"_s, looks.at(3), LineLook::Bold), u"NOTE"_s);
+        QCOMPARE(styled(u"> [!NOTE]"_s, looks.at(3), LineLook::Hidden), u"[!]"_s);
+        QCOMPARE(looks.at(4).marks.size(), 1);
+    }
+
+    void codeBlocks()
+    {
+        const QString text{u"```cpp\nint a{*b};\n\nreturn;\n```\nafter\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        for (qsizetype line{0}; line <= 4; ++line) {
+            QCOMPARE(looks.at(line).block, LineLook::CodeBlock);
+        }
+        QVERIFY(looks.at(1).spans.isEmpty());
+        QCOMPARE(looks.at(5).block, 0U);
+        QCOMPARE(styled(u"```cpp"_s, looks.at(0), LineLook::Faint), u"```cpp"_s);
+    }
+
+    void tables()
+    {
+        const QString text{u"| a | long header |\n|---|---|\n| **wide cell** | b |\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        QCOMPARE(looks.at(0).block, LineLook::TableRow | LineLook::TableTop | LineLook::TableHeader);
+        QCOMPARE(looks.at(1).block, LineLook::TableRow);
+        QCOMPARE(looks.at(2).block, LineLook::TableRow);
+        QCOMPARE(looks.at(0).marks.size(), 3);
+        QCOMPARE(looks.at(2).marks.size(), 3);
+        // "a" (1 shown) under "wide cell" (9 shown): 8 columns more; "b" under " long header ".
+        QCOMPARE(looks.at(0).pads.at(0).columns, 8);
+        QVERIFY(!looks.at(2).pads.isEmpty());
+    }
+
+    void ruleMathFootnotesAndFrontMatter()
+    {
+        const QString text{u"---\ntitle: x\n---\n\nE $x^2$ note[^1]\n\n***\n\n[^1]: The note.\n"_s};
+        const QList<LineLook> looks{markdown::lookLines(text)};
+        QCOMPARE(styled(u"title: x"_s, looks.at(1), LineLook::Faint), u"title: x"_s);
+        QCOMPARE(looks.at(0).block, 0U);
+        const QString line{u"E $x^2$ note[^1]"_s};
+        QCOMPARE(styled(line, looks.at(4), LineLook::Math), u"x^2"_s);
+        QCOMPARE(styled(line, looks.at(4), LineLook::Superscript), u"1"_s);
+        QCOMPARE(looks.at(6).block, LineLook::Rule);
+        QCOMPARE(styled(u"[^1]: The note."_s, looks.at(8), LineLook::Superscript), u"1"_s);
+    }
+
+    void unicodeColumns()
+    {
+        const QString line{u"ção 😀 **negrito**"_s};
+        const LineLook look{markdown::lookLines(line).at(0)};
+        QCOMPARE(styled(line, look, LineLook::Bold), u"negrito"_s);
+    }
+
+    void wrapping()
+    {
+        const QString text{u"one two"_s};
+        const editing::Result bold{editing::wrap(text, 1, 1, u"**"_s)};
+        QCOMPARE(applied(text, bold), u"**one** two"_s);
+        QCOMPARE(bold.selectStart, 2);
+        QCOMPARE(bold.selectEnd, 5);
+        const QString wrapped{applied(text, bold)};
+        QCOMPARE(applied(wrapped, editing::wrap(wrapped, 2, 5, u"**"_s)), text);
+        QCOMPARE(applied(wrapped, editing::wrap(wrapped, 0, 7, u"**"_s)), text);
+    }
+
+    void lines()
+    {
+        const QString text{u"a\nb\n"_s};
+        QCOMPARE(applied(text, editing::heading(text, 0, 0, 2)), u"## a\nb\n"_s);
+        QCOMPARE(applied(u"## a"_s, editing::heading(u"## a"_s, 0, 0, 0)), u"a"_s);
+        QCOMPARE(applied(text, editing::quote(text, 0, 3)), u"> a\n> b\n"_s);
+        QCOMPARE(applied(u"> a\n> b"_s, editing::quote(u"> a\n> b"_s, 0, 7)), u"a\nb"_s);
+        QCOMPARE(applied(text, editing::list(text, 0, 3, u"number"_s)), u"1. a\n2. b\n"_s);
+        QCOMPARE(applied(u"- a\n- b"_s, editing::list(u"- a\n- b"_s, 0, 7, u"task"_s)), u"- [ ] a\n- [ ] b"_s);
+        QCOMPARE(applied(u"- a\n- b"_s, editing::list(u"- a\n- b"_s, 0, 7, u"bullet"_s)), u"a\nb"_s);
+    }
+
+    void blocks()
+    {
+        const QString text{u"text"_s};
+        QCOMPARE(applied(text, editing::rule(text, 4, 4)), u"text\n\n---"_s);
+        const editing::Result table{editing::table(u""_s, 0, 0, 1, 2)};
+        QCOMPARE(applied(u""_s, table), u"| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"_s);
+        QCOMPARE(table.selectStart, 2);
+        QCOMPARE(applied(text, editing::link(text, 0, 4, false)), u"[text](url)"_s);
+        QCOMPARE(applied(text, editing::footnote(text, 4, 4)), u"text[^1]\n\n[^1]: "_s);
+        QCOMPARE(applied(text, editing::codeBlock(text, 0, 4)), u"```\ntext\n```"_s);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestMarkdown)
+
+#include "tst_markdown.moc"
