@@ -14,7 +14,8 @@ Press <kbd>⌘</kbd> <kbd>B</kbd> for bold, or use the bar above.
 
 - [x] Live preview in the editor
 - [x] Formatting bar
-- [ ] Images from the web
+- [x] Images and **HTML** tags
+- [ ] Inline math: $e^{i\pi} + 1 = 0$
 
 | Feature  | Status | Notes          |
 | -------- | :----: | -------------- |

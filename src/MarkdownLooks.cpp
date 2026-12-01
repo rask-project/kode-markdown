@@ -435,7 +435,11 @@ void Builder::markItem(qint32 line, Container &item, qint32 &at)
         .length = 3,
         .level = 0
     });
+    // Its text starts after the space past the box (shown).
     at = std::max(at, mark + 2);
+    while (at < text.size() && text.at(at).isSpace()) {
+        ++at;
+    }
 }
 
 // Its quotes' bars and its list item's bullet or checkbox, up to where its text starts.
@@ -494,6 +498,12 @@ void Builder::attribute(qint32 line)
         break;
     case MD_BLOCK_CODE:
         look.block |= Look::CodeBlock;
+        break;
+    case MD_BLOCK_DOC:
+        // A tight list's item: its text without a paragraph.
+        if (!m_containers.isEmpty() && !m_containers.last().quote) {
+            m_lineFlags[line] |= lineFlags::HidesSyntax;
+        }
         break;
     default:
         break;
@@ -583,6 +593,7 @@ void Builder::enterTable(const MD_BLOCK_TABLE_DETAIL &detail)
     const qint32 rule{m_tableFirst + 1};
     if (rule <= m_tableLast) {
         fix(m_lineStarts.at(rule) + m_prefixes.at(rule), lineEnd(rule), Look::Concealed);
+        m_looks[rule].block |= Look::Collapsed;
     }
 }
 

@@ -126,7 +126,7 @@ private slots:
         const QString text{u"| a | long header |\n|---|---|\n| **wide cell** | b |\n"_s};
         const QList<LineLook> looks{markdown::lookLines(text)};
         QCOMPARE(looks.at(0).block, LineLook::TableRow | LineLook::TableTop | LineLook::TableHeader);
-        QCOMPARE(looks.at(1).block, LineLook::TableRow);
+        QCOMPARE(looks.at(1).block, LineLook::TableRow | LineLook::Collapsed);
         QCOMPARE(looks.at(2).block, LineLook::TableRow);
         QCOMPARE(looks.at(0).marks.size(), 3);
         QCOMPARE(looks.at(2).marks.size(), 3);
@@ -165,6 +165,22 @@ private slots:
         const QString wrapped{applied(text, bold)};
         QCOMPARE(applied(wrapped, editing::wrap(wrapped, 2, 5, u"**"_s)), text);
         QCOMPARE(applied(wrapped, editing::wrap(wrapped, 0, 7, u"**"_s)), text);
+    }
+
+    void tightListItemsHideTheirSyntax()
+    {
+        const QString line{u"- [ ] **a** and $x^2$"_s};
+        const LineLook look{markdown::lookLines(line).at(0)};
+        QCOMPARE(styled(line, look, LineLook::Bold), u"a"_s);
+        QCOMPARE(styled(line, look, LineLook::Math), u"x^2"_s);
+        QCOMPARE(styled(line, look, LineLook::Hidden), u"****$$"_s);
+    }
+
+    void tableDelimiterRowCollapses()
+    {
+        const QList<LineLook> looks{markdown::lookLines(u"| a | b |\n| - | - |\n| 1 | 2 |\n"_s)};
+        QVERIFY((looks.at(1).block & LineLook::Collapsed) != 0U);
+        QVERIFY((looks.at(2).block & LineLook::Collapsed) == 0U);
     }
 
     void htmlTags()
