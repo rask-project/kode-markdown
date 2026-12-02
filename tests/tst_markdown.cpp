@@ -41,6 +41,32 @@ class TestMarkdown : public QObject
     Q_OBJECT
 
 private slots:
+    void changedLinesAreTheOnesThatLookOtherwise()
+    {
+        const QList<LineLook> before{markdown::lookLines(u"# One\nplain\n**two**\nplain\n"_s)};
+        QCOMPARE(markdown::changedLines(before, before), std::nullopt);
+
+        // A heading made plain: only its line.
+        const QList<LineLook> plain{markdown::lookLines(u"One\nplain\n**two**\nplain\n"_s)};
+        QCOMPARE(markdown::changedLines(before, plain), (std::pair<qsizetype, qsizetype>{0, 0}));
+
+        // A line added in the middle: from it, the lines after it alike.
+        const QList<LineLook> added{markdown::lookLines(u"# One\nplain\n*new*\n**two**\nplain\n"_s)};
+        QCOMPARE(markdown::changedLines(before, added), (std::pair<qsizetype, qsizetype>{2, 2}));
+
+        // A fence opened: every line after it (the empty last one looks alike).
+        const QList<LineLook> fenced{markdown::lookLines(u"# One\n```\n**two**\nplain\n"_s)};
+        const auto fence{markdown::changedLines(before, fenced)};
+        QVERIFY(fence.has_value());
+        QCOMPARE(fence->first, 1);
+        QCOMPARE(fence->second, 3);
+
+        // Lines gone at the end: the last one left.
+        const QList<LineLook> shorter{before.first(2)};
+        QCOMPARE(markdown::changedLines(before, shorter), (std::pair<qsizetype, qsizetype>{1, 1}));
+        QCOMPARE(markdown::changedLines(before, {}), std::nullopt);
+    }
+
     void emphasisHidesItsMarkers()
     {
         const QString line{u"a **bold** and *it* ~~gone~~ ==mark== `code`"_s};

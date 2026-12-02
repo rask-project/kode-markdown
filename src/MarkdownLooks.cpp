@@ -1069,4 +1069,20 @@ QList<sdk::LineLook> lookLines(const QString &text, const QUrl &base)
     return Builder{text, base}.build();
 }
 
+std::optional<std::pair<qsizetype, qsizetype>>
+changedLines(const QList<sdk::LineLook> &before, const QList<sdk::LineLook> &after)
+{
+    const qsizetype first{std::ranges::mismatch(before, after).in2 - after.cbegin()};
+    if (after.isEmpty() || (first == after.size() && before.size() == after.size())) {
+        return std::nullopt;
+    }
+    // Alike from the end, without reaching back past `first` in either.
+    const qsizetype room{std::min(before.size(), after.size()) - first};
+    const auto beforeBack{before | std::views::reverse | std::views::take(room)};
+    const auto afterBack{after | std::views::reverse | std::views::take(room)};
+    const qsizetype alike{std::ranges::mismatch(beforeBack, afterBack).in2 - afterBack.begin()};
+    const qsizetype last{std::max(first, after.size() - 1 - alike)};
+    return std::pair{std::min(first, after.size() - 1), std::min(last, after.size() - 1)};
+}
+
 } // namespace kode::plugins::markdown

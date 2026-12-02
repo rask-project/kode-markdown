@@ -29,7 +29,7 @@ search, multiple carets and the language server.
 Each release's `kode-plugin-markdown-<version>-macos-arm64.zip` (GitHub
 Releases) holds a `markdown/` folder. Kode will install it from Settings >
 Plugins; until then, unzip it and run
-`Kode --plugin-folder <unzipped>/markdown`. Needs a Kode with SDK 1.1.
+`Kode --plugin-folder <unzipped>/markdown`. Needs a Kode with SDK 1.4.
 
 ## Building
 
