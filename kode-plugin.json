@@ -1,7 +1,7 @@
 {
   "id": "markdown",
   "name": "Markdown",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Markdown as it reads: formatted while you write it (only the line being edited shows its syntax), with a formatting bar.",
   "license": "MIT",
   "sdk": "1.9",
