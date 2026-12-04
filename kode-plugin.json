@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "Markdown as it reads: formatted while you write it (only the line being edited shows its syntax), with a formatting bar.",
   "license": "MIT",
-  "sdk": "1.4",
+  "sdk": "1.9",
   "module": "KodePlugins.Markdown",
   "icon": "text.document",
   "activation": {

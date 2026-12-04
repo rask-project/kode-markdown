@@ -19,3 +19,6 @@ Guidance for AI agents working in this repository.
 - Looks are computed for the whole text after each edit, on the GUI
   thread. Keep `lookLines()` linear in the text's size, with no
   per-character allocation.
+- Math and Mermaid are drawn by `Renderer` in a hidden `WKWebView`, made
+  only while a drawing is missing and closed once idle; the drawings are
+  cached as files. Never keep the page alive or draw on every keystroke.

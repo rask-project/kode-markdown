@@ -216,7 +216,7 @@ class Builder
 public:
     Builder(const QString &text, const QUrl &base);
 
-    QList<Look> build();
+    Parsed build();
 
     int enterBlock(MD_BLOCKTYPE type, const void *detail);
     int leaveBlock(MD_BLOCKTYPE type);
@@ -251,6 +251,9 @@ private:
     void markAdmonition();
     void coverLabel(const MD_ATTRIBUTE &label);
     void leaveLink();
+    void leaveDisplayMath();
+    // The text from `from` to `to` is blank.
+    [[nodiscard]] bool blankBetween(qint32 from, qint32 to) const;
     // An image's file URL ("" when it is not a local file that exists).
     [[nodiscard]] QString imageSource(const QString &source) const;
     void addImage(qint32 at, const QString &source, qint32 width, qint32 height);
@@ -276,7 +279,12 @@ private:
     QList<quint32> m_spans;
     QList<LinkSpan> m_links;
     QList<HtmlSpan> m_html;
+    QList<Drawing> m_drawings;
+    // A drawing's code, as md4c reports it.
+    QString m_drawn;
     qint32 m_cursor{0};
+    qint32 m_mathFirst{-1};
+    qint32 m_mathLast{-1};
     qint32 m_leafFirst{-1};
     qint32 m_leafLast{-1};
     qint32 m_fenceLine{-1};
@@ -286,6 +294,9 @@ private:
     qint32 m_bulletDepth{0};
     MD_BLOCKTYPE m_leaf{MD_BLOCK_DOC};
     QChar m_fence;
+    // The fence's drawing (```math, ```mermaid), else none.
+    std::optional<DrawingKind> m_fenceDrawing;
+    bool m_inMath{false};
 };
 
 Builder::Builder(const QString &text, const QUrl &base) : m_text{text}, m_base{base}, m_utf8{text.toUtf8()}
@@ -521,8 +532,15 @@ void Builder::enterCode(const MD_BLOCK_CODE_DETAIL &detail)
 {
     enterLeaf(MD_BLOCK_CODE);
     m_fenceLine = -1;
+    m_fenceDrawing.reset();
+    m_drawn.clear();
     if (detail.fence_char == 0) {
         return;
+    }
+    if (const QString language{string(detail.lang).toLower()}; language == "mermaid"_L1) {
+        m_fenceDrawing = DrawingKind::Diagram;
+    } else if (language == "math"_L1) {
+        m_fenceDrawing = DrawingKind::Math;
     }
     m_fence = QChar{static_cast<char16_t>(detail.fence_char)};
     m_fenceLine = nextLine();
@@ -554,6 +572,61 @@ void Builder::leaveCode()
         attribute(line);
     }
     fix(m_lineStarts.at(close) + m_prefixes.at(close), lineEnd(close), Look::Faint);
+    if (m_fenceDrawing && !m_drawn.trimmed().isEmpty()) {
+        m_drawings.emplace_back(Drawing{
+            .code = m_drawn,
+            .first = m_fenceLine,
+            .last = close,
+            .from = m_prefixes.at(close),
+            .to = lineEnd(close) - m_lineStarts.at(close),
+            .kind = *m_fenceDrawing,
+        });
+    }
+}
+
+bool Builder::blankBetween(qint32 from, qint32 to) const
+{
+    return from >= to || QStringView{m_text}.sliced(from, to - from).trimmed().isEmpty();
+}
+
+// `$$…$$` alone on its lines: a drawing.
+void Builder::leaveDisplayMath()
+{
+    m_inMath = false;
+    if (m_mathFirst < 0 || m_drawn.trimmed().isEmpty()) {
+        return;
+    }
+    // Its delimiters, past the line breaks around its text.
+    qint32 open{m_mathFirst};
+    while (open > 0 && m_text.at(open - 1).isSpace()) {
+        --open;
+    }
+    open -= 2;
+    qint32 close{m_mathLast};
+    while (close < m_text.size() && m_text.at(close).isSpace()) {
+        ++close;
+    }
+    close += 2;
+    if (open < 0 || close > m_text.size() || QStringView{m_text}.sliced(open, 2) != u"$$" ||
+        QStringView{m_text}.sliced(close - 2, 2) != u"$$") {
+        return;
+    }
+    const qint32 first{lineOf(open)};
+    const qint32 last{lineOf(close - 1)};
+    for (qint32 line{first}; line <= last; ++line) {
+        attribute(line);
+    }
+    if (!blankBetween(m_lineStarts.at(first) + m_prefixes.at(first), open) || !blankBetween(close, lineEnd(last))) {
+        return;
+    }
+    m_drawings.emplace_back(Drawing{
+        .code = m_drawn.trimmed(),
+        .first = first,
+        .last = last,
+        .from = m_prefixes.at(last),
+        .to = lineEnd(last) - m_lineStarts.at(last),
+        .kind = DrawingKind::Math,
+    });
 }
 
 // A Setext heading's underline (=== or ---): hidden.
@@ -812,6 +885,12 @@ int Builder::enterSpan(MD_SPANTYPE type, const void *detail)
 {
     m_spans.emplace_back(spanStyle(type));
     switch (type) {
+    case MD_SPAN_LATEXMATH_DISPLAY:
+        m_inMath = true;
+        m_drawn.clear();
+        m_mathFirst = -1;
+        m_mathLast = -1;
+        break;
     case MD_SPAN_A: {
         const auto *const link{static_cast<const MD_SPAN_A_DETAIL *>(detail)};
         m_links.emplace_back(LinkSpan{.target = linkTarget(string(link->href))});
@@ -860,6 +939,9 @@ int Builder::leaveSpan(MD_SPANTYPE type)
     if ((type == MD_SPAN_A || type == MD_SPAN_IMG || type == MD_SPAN_WIKILINK) && !m_links.isEmpty()) {
         leaveLink();
     }
+    if (type == MD_SPAN_LATEXMATH_DISPLAY) {
+        leaveDisplayMath();
+    }
     return 0;
 }
 
@@ -867,6 +949,14 @@ int Builder::text(MD_TEXTTYPE type, const MD_CHAR *data, MD_SIZE size)
 {
     const qint32 start{position(data)};
     const qint32 end{position(data + size)};
+    if (m_inMath || (m_fenceDrawing && m_leaf == MD_BLOCK_CODE)) {
+        const bool lineBreak{type == MD_TEXT_BR || type == MD_TEXT_SOFTBR};
+        m_drawn += lineBreak ? u"\n"_s : QString::fromUtf8(data, static_cast<qsizetype>(size));
+        if (m_inMath && !lineBreak && start >= 0) {
+            m_mathFirst = m_mathFirst < 0 ? start : m_mathFirst;
+            m_mathLast = std::max(m_mathLast, end);
+        }
+    }
     if (start < 0 || end < start || type == MD_TEXT_BR || type == MD_TEXT_SOFTBR) {
         return 0;
     }
@@ -1038,7 +1128,7 @@ QList<Look> Builder::looks()
     return std::move(m_looks);
 }
 
-QList<Look> Builder::build()
+Parsed Builder::build()
 {
     frontMatter();
     const MD_PARSER parser{
@@ -1059,14 +1149,43 @@ QList<Look> Builder::build()
     };
     md_parse(m_utf8.constData(), static_cast<MD_SIZE>(m_utf8.size()), &parser, this);
     strayLines();
-    return looks();
+    return {.looks = looks(), .drawings = std::move(m_drawings)};
 }
 
 } // namespace
 
-QList<sdk::LineLook> lookLines(const QString &text, const QUrl &base)
+Parsed parse(const QString &text, const QUrl &base)
 {
     return Builder{text, base}.build();
+}
+
+QList<sdk::LineLook> lookLines(const QString &text, const QUrl &base)
+{
+    return parse(text, base).looks;
+}
+
+void showDrawing(QList<sdk::LineLook> &looks, const Drawing &drawing, const QString &image, qint32 width, qint32 height)
+{
+    if (drawing.first < 0 || drawing.last >= looks.size() || drawing.first > drawing.last) {
+        return;
+    }
+    for (qint32 line{drawing.first}; line < drawing.last; ++line) {
+        looks[line].block |= Look::Collapsed;
+    }
+    for (qint32 line{drawing.first + 1}; line <= drawing.last; ++line) {
+        looks[line].block |= Look::Joined;
+    }
+    Look &shown{looks[drawing.last]};
+    shown.block &= ~Look::CodeBlock;
+    shown.spans.removeIf([&drawing](const Look::Span &span) { return span.start + span.length > drawing.from; });
+    if (drawing.to > drawing.from) {
+        shown.spans.emplace_back(
+            Look::Span{.start = drawing.from, .length = drawing.to - drawing.from, .style = Look::Hidden}
+        );
+    }
+    shown.images.emplace_back(
+        Look::Image{.source = image, .start = drawing.from, .length = 0, .width = width, .height = height}
+    );
 }
 
 std::optional<std::pair<qsizetype, qsizetype>>

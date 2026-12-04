@@ -251,6 +251,68 @@ private slots:
         QCOMPARE(styled(u"![](missing.png)"_s, looks.at(4), LineLook::Faint), u"![](missing.png)"_s);
     }
 
+    void drawings()
+    {
+        const QString text{
+            u"a $x$ b\n\n$$\n\\frac{1}{2}\n$$\n\n$$y^2$$\n\ntext $$z$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n"
+            "```math\nE = mc^2\n```\n\n```cpp\nint a;\n```\n"_s
+        };
+        const markdown::Parsed parsed{markdown::parse(text)};
+        using markdown::DrawingKind;
+        // Inline math and $$ beside text stay text; a plain fence is code.
+        QCOMPARE(parsed.drawings.size(), 4);
+        QCOMPARE(
+            parsed.drawings.at(0),
+            (markdown::Drawing{
+                .code = u"\\frac{1}{2}"_s,
+                .first = 2,
+                .last = 4,
+                .from = 0,
+                .to = 2,
+                .kind = DrawingKind::Math
+            })
+        );
+        QCOMPARE(
+            parsed.drawings.at(1),
+            (markdown::Drawing{.code = u"y^2"_s, .first = 6, .last = 6, .from = 0, .to = 7, .kind = DrawingKind::Math})
+        );
+        QCOMPARE(
+            parsed.drawings.at(2),
+            (markdown::Drawing{
+                .code = u"flowchart LR\n  A --> B\n"_s,
+                .first = 10,
+                .last = 13,
+                .from = 0,
+                .to = 3,
+                .kind = DrawingKind::Diagram
+            })
+        );
+        QCOMPARE(parsed.drawings.at(3).code, u"E = mc^2\n"_s);
+        QCOMPARE(parsed.drawings.at(3).kind, DrawingKind::Math);
+        QCOMPARE(parsed.looks, markdown::lookLines(text));
+    }
+
+    void drawingsShownInPlace()
+    {
+        const QString text{u"```mermaid\nflowchart LR\n  A --> B\n```\nafter\n"_s};
+        const markdown::Parsed parsed{markdown::parse(text)};
+        QCOMPARE(parsed.drawings.size(), 1);
+        QList<LineLook> looks{parsed.looks};
+        markdown::showDrawing(looks, parsed.drawings.at(0), u"file:///d.png"_s, 200, 80);
+        QCOMPARE(looks.at(0).block, LineLook::CodeBlock | LineLook::Collapsed);
+        QCOMPARE(looks.at(1).block, LineLook::CodeBlock | LineLook::Collapsed | LineLook::Joined);
+        QCOMPARE(looks.at(2).block, LineLook::CodeBlock | LineLook::Collapsed | LineLook::Joined);
+        // The closing fence holds the image, its text hidden.
+        QCOMPARE(looks.at(3).block, LineLook::Joined);
+        QCOMPARE(styled(u"```"_s, looks.at(3), LineLook::Hidden), u"```"_s);
+        QCOMPARE(looks.at(3).images.size(), 1);
+        QCOMPARE(
+            looks.at(3).images.at(0),
+            (LineLook::Image{.source = u"file:///d.png"_s, .start = 0, .length = 0, .width = 200, .height = 80})
+        );
+        QCOMPARE(looks.at(4), parsed.looks.at(4));
+    }
+
     void lines()
     {
         const QString text{u"a\nb\n"_s};

@@ -1,12 +1,12 @@
 #include "MarkdownPresenter.h"
 
-#include "MarkdownLooks.h"
-
 #include <Kode/Sdk/DocumentRef.h>
 
 #include <QFuture>
 #include <QPromise>
 #include <QThreadPool>
+
+#include <ranges>
 
 namespace kode::plugins::markdown
 {
@@ -17,14 +17,14 @@ namespace
 // Past this many characters (a few thousand lines) the text is parsed on a worker: typing stays quick.
 constexpr qsizetype parsedAside{qsizetype{256} * 1024};
 
-QFuture<QList<sdk::LineLook>> lookAside(QString text, QUrl base)
+QFuture<Parsed> lookAside(QString text, QUrl base)
 {
-    QPromise<QList<sdk::LineLook>> promise;
-    QFuture<QList<sdk::LineLook>> future{promise.future()};
+    QPromise<Parsed> promise;
+    QFuture<Parsed> future{promise.future()};
     QThreadPool::globalInstance()->start([promise = std::move(promise), text = std::move(text), base = std::move(base)](
                                          ) mutable {
         promise.start();
-        promise.addResult(lookLines(text, base));
+        promise.addResult(markdown::parse(text, base));
         promise.finish();
     });
     return future;
@@ -38,6 +38,8 @@ MarkdownPresenter::MarkdownPresenter(QObject *parent) : sdk::Presenter{parent}
     m_settle.setInterval(0);
     connect(&m_settle, &QTimer::timeout, this, &MarkdownPresenter::parse);
     connect(this, &sdk::Presenter::documentChanged, this, &MarkdownPresenter::follow);
+    connect(&m_renderer, &Renderer::drawn, this, &MarkdownPresenter::show);
+    connect(&m_renderer, &Renderer::styleChanged, this, &MarkdownPresenter::show);
 }
 
 void MarkdownPresenter::follow()
@@ -57,14 +59,14 @@ void MarkdownPresenter::follow()
     }
     // Its first look at once, large or not: it opens formatted.
     m_url = ref != nullptr ? ref->url() : QUrl{};
-    parsed(ref != nullptr ? lookLines(ref->text(), m_url) : QList<sdk::LineLook>{});
+    parsed(ref != nullptr ? markdown::parse(ref->text(), m_url) : Parsed{});
 }
 
 void MarkdownPresenter::parse()
 {
     sdk::DocumentRef const *const ref{document()};
     if (ref == nullptr) {
-        parsed({});
+        parsed(Parsed{});
         return;
     }
     if (m_parsing >= 0) {
@@ -73,11 +75,11 @@ void MarkdownPresenter::parse()
     }
     m_url = ref->url();
     if (ref->length() < parsedAside) {
-        parsed(lookLines(ref->text(), m_url));
+        parsed(markdown::parse(ref->text(), m_url));
         return;
     }
     m_parsing = ref->version();
-    lookAside(ref->text(), m_url).then(this, [this](QList<sdk::LineLook> looks) {
+    lookAside(ref->text(), m_url).then(this, [this](Parsed looks) {
         const qint64 version{std::exchange(m_parsing, -1)};
         sdk::DocumentRef const *const ref{document()};
         if (ref == nullptr || ref->version() != version) {
@@ -89,8 +91,22 @@ void MarkdownPresenter::parse()
     });
 }
 
-void MarkdownPresenter::parsed(QList<sdk::LineLook> looks)
+void MarkdownPresenter::parsed(Parsed parsed)
 {
+    m_parsed = std::move(parsed.looks);
+    m_drawings = std::move(parsed.drawings);
+    show();
+}
+
+void MarkdownPresenter::show()
+{
+    QList<sdk::LineLook> looks{m_parsed};
+    const QList<std::optional<DrawnImage>> images{m_renderer.images(m_drawings)};
+    for (const auto &[drawing, image] : std::views::zip(m_drawings, images)) {
+        if (image) {
+            showDrawing(looks, drawing, image->source, image->width, image->height);
+        }
+    }
     const auto lines{changedLines(m_looks, looks)};
     m_looks = std::move(looks);
     if (lines) {
