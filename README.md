@@ -80,6 +80,10 @@ publishes the zip and its SHA-256 on a GitHub Release.
 - `src/Editing`: the toolbar's edits, as pure functions of a text and its
   selection. `src/Formatting` (QML singleton) applies them to the view.
 - `qml/Toolbar.qml`: the bar, with `Rask.Controls`' `BarButton`s.
+- `qml/MarkdownView.qml`: a stretch of Markdown for other plugins (their
+  manifest's `depends: ["markdown"]`, the Agents' chat), its math and
+  diagrams drawn. `src/MarkdownParts` splits it into text and drawings,
+  drawn by one `Renderer` shared by every view (`Drawings`).
 - `tests/tst_markdown.cpp`: looks and edits. `tests/tst_renderer.cpp`:
   drawings through the real WebKit.
 - `tools/fetch-sdk.sh`: Kode's SDK from its releases, for CI.

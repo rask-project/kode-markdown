@@ -80,6 +80,8 @@ kode_add_plugin(kodeplugin_markdown
     SOURCES
         src/MarkdownPresenter.h
         src/MarkdownPresenter.cpp
+        src/MarkdownParts.h
+        src/MarkdownParts.cpp
         src/Formatting.h
         src/Formatting.cpp
 )

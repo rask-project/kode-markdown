@@ -37,9 +37,11 @@ public:
     Renderer &operator=(Renderer &&) = delete;
 
     // Each of `wanted`'s images, when drawn already (else none: not yet, or it
-    // failed); the missing ones drawn in turn (drawn() after each), those asked
-    // before and not wanted now forgotten.
-    [[nodiscard]] QList<std::optional<DrawnImage>> images(const QList<Drawing> &wanted);
+    // failed); the missing ones drawn in turn (drawn() after each), those
+    // `owner` asked before and not wanted now forgotten.
+    [[nodiscard]] QList<std::optional<DrawnImage>> images(const QList<Drawing> &wanted, const void *owner = nullptr);
+    // What `owner` asked and is not drawn yet, forgotten.
+    void forget(const void *owner);
 
 signals:
     void drawn();
@@ -50,6 +52,7 @@ private:
     struct Job {
         QString key;
         QString code;
+        const void *owner{nullptr};
         DrawingKind kind{DrawingKind::Math};
     };
 

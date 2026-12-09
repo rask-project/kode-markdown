@@ -132,10 +132,11 @@ std::optional<DrawnImage> Renderer::stored(const QString &key) const
     };
 }
 
-QList<std::optional<DrawnImage>> Renderer::images(const QList<Drawing> &wanted)
+QList<std::optional<DrawnImage>> Renderer::images(const QList<Drawing> &wanted, const void *owner)
 {
     QList<std::optional<DrawnImage>> images;
     images.reserve(wanted.size());
+    forget(owner);
     QList<Job> queue;
     for (const Drawing &drawing : wanted) {
         const QString key{keyOf(drawing)};
@@ -151,14 +152,19 @@ QList<std::optional<DrawnImage>> Renderer::images(const QList<Drawing> &wanted)
         }
         images.emplace_back(std::nullopt);
         if (std::ranges::none_of(queue, [&key](const Job &job) { return job.key == key; })) {
-            queue.emplace_back(Job{.key = key, .code = drawing.code, .kind = drawing.kind});
+            queue.emplace_back(Job{.key = key, .code = drawing.code, .owner = owner, .kind = drawing.kind});
         }
     }
-    m_queue = std::move(queue);
+    m_queue.append(std::move(queue));
     if (!m_queue.isEmpty() && !m_drawing) {
         m_wait.start();
     }
     return images;
+}
+
+void Renderer::forget(const void *owner)
+{
+    m_queue.removeIf([owner](const Job &job) { return job.owner == owner; });
 }
 
 void Renderer::next()
@@ -166,6 +172,8 @@ void Renderer::next()
     if (m_drawing) {
         return;
     }
+    // Another owner's, drawn meanwhile.
+    m_queue.removeIf([this](const Job &job) { return m_known.contains(job.key); });
     if (m_queue.isEmpty()) {
         m_idle.start();
         return;
