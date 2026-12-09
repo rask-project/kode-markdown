@@ -74,7 +74,9 @@ set_target_properties(markdown_renderer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # package-plugin makes its zip.
 kode_add_plugin(kodeplugin_markdown
     MANIFEST kode-plugin.json
-    QML_FILES qml/Toolbar.qml
+    QML_FILES
+        qml/MarkdownView.qml
+        qml/Toolbar.qml
     SOURCES
         src/MarkdownPresenter.h
         src/MarkdownPresenter.cpp
