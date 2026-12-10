@@ -10,7 +10,7 @@ target_link_libraries(tst_renderer PRIVATE markdown_renderer Qt6::Test)
 target_compile_options(tst_renderer PRIVATE -fno-exceptions)
 add_test(NAME tst_renderer COMMAND tst_renderer)
 
-# MarkdownView from the plugin's build, Kode's SDK and Rask modules beside it (Cocoa: the drawings' WebKit).
+# MarkdownView's MarkdownText from the plugin's build (Cocoa: the drawings' WebKit).
 qt_add_executable(tst_view tst_view.cpp)
 target_link_libraries(tst_view PRIVATE Qt6::Quick Qt6::Test)
 target_compile_options(tst_view PRIVATE -fno-exceptions)

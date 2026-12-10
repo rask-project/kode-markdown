@@ -7,7 +7,6 @@
 #include <QTest>
 #include <QTextDocument>
 
-#include <algorithm>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -33,10 +32,7 @@ const QString message{u"Two diagrams:\n"
 
 QString markdownOf(QObject *view, qint32 start, qint32 end)
 {
-    const QList<QObject *> children{view->findChildren<QObject *>(Qt::FindDirectChildrenOnly)};
-    QObject *const content{*std::ranges::find_if(children, [](const QObject *child) {
-        return child->metaObject()->indexOfMethod("markdownOf(qint32,qint32)") >= 0;
-    })};
+    QObject *const content{view->property("content").value<QObject *>()};
     QString text;
     QMetaObject::invokeMethod(
         content,
@@ -57,7 +53,8 @@ class TestView : public QObject
 private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
-    // A16: one text, its drawings images in it; a selection's Markdown as written.
+    // A16: one text, its drawings images in it; a selection's Markdown as written. MarkdownView's
+    // TextEdit and MarkdownText: Rask's modules are Kode's, not the SDK's.
     void selectsAcrossDrawings()
     {
         QQmlEngine engine;
@@ -66,7 +63,11 @@ private slots:
         }
         QQmlComponent component{&engine};
         component.setData(
-            "import QtQuick\nimport KodePlugins.Markdown\nMarkdownView { width: 600 }",
+            "import QtQuick\nimport KodePlugins.Markdown\n"
+            "TextEdit { id: view; property string markdown; width: 600; wrapMode: TextEdit.Wrap; textFormat: "
+            "TextEdit.MarkdownText;\n"
+            "readonly property MarkdownText content: MarkdownText { document: view.textDocument; markdown: "
+            "view.markdown } }",
             QUrl{u"file:///view.qml"_s}
         );
         std::unique_ptr<QObject> view{component.create()};
