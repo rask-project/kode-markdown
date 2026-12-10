@@ -84,10 +84,13 @@ publishes the zip and its SHA-256 on a GitHub Release.
   manifest's `depends: ["markdown"]`, the Agents' chat), its math and
   diagrams drawn; `marked` marks a find's matches in it (Rask's `TextMarks`;
   `markedCaseSensitive`, `markedRegularExpression`, `markedCurrent`),
-  `markedY()` tells where the first one is. `src/MarkdownParts` splits it into text and drawings,
-  drawn by one `Renderer` shared by every view (`Drawings`).
+  `markedY()` tells where the first one is. One `TextEdit`: `src/MarkdownText`
+  fills its document with the text and the drawings as images, drawn by one
+  `Renderer` shared by every view (`Drawings`), so a selection crosses them
+  and ⌘C copies its Markdown (`markdownOf()`).
 - `tests/tst_markdown.cpp`: looks and edits. `tests/tst_renderer.cpp`:
-  drawings through the real WebKit.
+  drawings through the real WebKit. `tests/tst_view.cpp`: `MarkdownView`
+  with two diagrams, selected whole and in part.
 - `tools/fetch-sdk.sh`: Kode's SDK from its releases, for CI.
 - `.github/workflows/`: `ci.yml` (build, tests, qmllint, the zip as an
   artifact) and `release.yml` (a `v*` tag: the zip on a GitHub Release).
