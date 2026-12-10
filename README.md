@@ -82,7 +82,9 @@ publishes the zip and its SHA-256 on a GitHub Release.
 - `qml/Toolbar.qml`: the bar, with `Rask.Controls`' `BarButton`s.
 - `qml/MarkdownView.qml`: a stretch of Markdown for other plugins (their
   manifest's `depends: ["markdown"]`, the Agents' chat), its math and
-  diagrams drawn. `src/MarkdownParts` splits it into text and drawings,
+  diagrams drawn; `marked` marks a find's matches in it (Rask's `TextMarks`;
+  `markedCaseSensitive`, `markedRegularExpression`, `markedCurrent`),
+  `markedY()` tells where the first one is. `src/MarkdownParts` splits it into text and drawings,
   drawn by one `Renderer` shared by every view (`Drawings`).
 - `tests/tst_markdown.cpp`: looks and edits. `tests/tst_renderer.cpp`:
   drawings through the real WebKit.
