@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(kode-markdown VERSION 0.4.0 LANGUAGES C CXX OBJCXX)
+project(kode-markdown VERSION 0.5.0 LANGUAGES C CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ qt_standard_project_setup(REQUIRES 6.12)
 
 # Kode's SDK (docs/PLUGINS.md in Kode, "Getting it"): KodeSdk_DIR its
 # release's lib/cmake/KodeSdk, or a Kode build's sdk/.
-find_package(KodeSdk 1.9 REQUIRED)
+find_package(KodeSdk 1.16 REQUIRED)
 
 add_library(md4c STATIC external/md4c/src/md4c.c)
 target_include_directories(md4c SYSTEM PUBLIC external/md4c/src)
