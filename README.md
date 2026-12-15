@@ -87,7 +87,8 @@ publishes the zip and its SHA-256 on a GitHub Release.
   `markedY()` tells where the first one is. One `TextEdit`: `src/MarkdownText`
   fills its document with the text and the drawings as images, drawn by one
   `Renderer` shared by every view (`Drawings`), so a selection crosses them
-  and ⌘C copies its Markdown (`markdownOf()`).
+  and ⌘C copies it as it reads (`plainTextOf()`: no Markdown marks, a
+  drawing as written), its Markdown along as `text/markdown` (`markdownOf()`).
 - `tests/tst_markdown.cpp`: looks and edits. `tests/tst_renderer.cpp`:
   drawings through the real WebKit. `tests/tst_view.cpp`: `MarkdownView`
   with two diagrams, selected whole and in part.

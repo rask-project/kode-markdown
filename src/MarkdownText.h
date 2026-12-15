@@ -11,6 +11,10 @@
 #include <QString>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <functional>
+
+class QTextDocumentFragment;
+
 namespace kode::plugins::markdown
 {
 
@@ -59,7 +63,9 @@ public:
     // The Markdown of the document's characters from `start` to `end`: whole
     // runs and drawings as written, a run's part as the document gives it.
     [[nodiscard]] Q_INVOKABLE QString markdownOf(qint32 start, qint32 end) const;
-    // markdownOf() on the clipboard, as text.
+    // The same characters as they read (no Markdown marks; a drawing as written).
+    [[nodiscard]] Q_INVOKABLE QString plainTextOf(qint32 start, qint32 end) const;
+    // plainTextOf() on the clipboard as text, markdownOf() as text/markdown.
     Q_INVOKABLE void copy(qint32 start, qint32 end) const;
 
     void classBegin() override {}
@@ -82,6 +88,14 @@ private:
     void parse();
     void update();
     void place(qsizetype from);
+    // The parts the characters from `start` to `end` cross: a part's share by `textOf`, a
+    // drawing's source; `asWritten`, a whole part's Markdown.
+    [[nodiscard]] QString piecesOf(
+        qint32 start,
+        qint32 end,
+        const std::function<QString(const QTextDocumentFragment &)> &textOf,
+        bool asWritten = true
+    ) const;
 
     QString m_markdown;
     QList<Drawing> m_drawings;

@@ -30,18 +30,22 @@ const QString message{u"Two diagrams:\n"
                       "\n"
                       "The end."_s};
 
-QString markdownOf(QObject *view, qint32 start, qint32 end)
+QString textOf(QObject *view, const char *method, qint32 start, qint32 end)
 {
     QObject *const content{view->property("content").value<QObject *>()};
     QString text;
-    QMetaObject::invokeMethod(
-        content,
-        "markdownOf",
-        Q_RETURN_ARG(QString, text),
-        Q_ARG(qint32, start),
-        Q_ARG(qint32, end)
-    );
+    QMetaObject::invokeMethod(content, method, Q_RETURN_ARG(QString, text), Q_ARG(qint32, start), Q_ARG(qint32, end));
     return text;
+}
+
+QString markdownOf(QObject *view, qint32 start, qint32 end)
+{
+    return textOf(view, "markdownOf", start, end);
+}
+
+QString plainTextOf(QObject *view, qint32 start, qint32 end)
+{
+    return textOf(view, "plainTextOf", start, end);
 }
 
 } // namespace
@@ -52,6 +56,35 @@ class TestView : public QObject
 
 private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    // ⌘C on inline code: its text, not its backticks.
+    void copiesTextAsItReads()
+    {
+        QQmlEngine engine;
+        for (const QString &folder : QString{KODE_QML_DIRS}.split(u'|', Qt::SkipEmptyParts)) {
+            engine.addImportPath(folder);
+        }
+        QQmlComponent component{&engine};
+        component.setData(
+            "import QtQuick\nimport KodePlugins.Markdown\n"
+            "TextEdit { id: view; property string markdown; width: 600; wrapMode: TextEdit.Wrap; textFormat: "
+            "TextEdit.MarkdownText;\n"
+            "readonly property MarkdownText content: MarkdownText { document: view.textDocument; markdown: "
+            "view.markdown } }",
+            QUrl{u"file:///view.qml"_s}
+        );
+        std::unique_ptr<QObject> view{component.create()};
+        QVERIFY2(view != nullptr, qPrintable(component.errorString()));
+        view->setProperty("markdown", u"Run `softwareupdate --list` then **reboot**.\n\n```sh\nls -l\n```"_s);
+        QTextDocument *const document{view->property("textDocument").value<QQuickTextDocument *>()->textDocument()};
+        QTRY_VERIFY(document->toPlainText().contains(u"softwareupdate"_s));
+        const QString shown{document->toPlainText()};
+        const qint32 command{static_cast<qint32>(shown.indexOf(u"softwareupdate"_s))};
+        QCOMPARE(plainTextOf(view.get(), command, command + 21), u"softwareupdate --list"_s);
+        const qint32 last{document->characterCount() - 1};
+        QCOMPARE(plainTextOf(view.get(), 0, last), u"Run softwareupdate --list then reboot.\nls -l"_s);
+        QCOMPARE(markdownOf(view.get(), 0, last), view->property("markdown").toString());
+    }
 
     // A16: one text, its drawings images in it; a selection's Markdown as written. MarkdownView's
     // TextEdit and MarkdownText: Rask's modules are Kode's, not the SDK's.
@@ -91,6 +124,15 @@ private slots:
         QCOMPARE(
             markdownOf(view.get(), first, second + 1),
             u"```mermaid\nflowchart LR\n  A --> B\n```\n\nBetween **them**.\n\n```mermaid\nsequenceDiagram\n  "
+            "Alice->>Bob: Hello\n```"_s
+        );
+
+        // As it reads (⌘C's text): no Markdown marks, a drawing as written.
+        const qint32 between{static_cast<qint32>(shown.indexOf(u"them"_s))};
+        QCOMPARE(plainTextOf(view.get(), between, between + 4), u"them"_s);
+        QCOMPARE(
+            plainTextOf(view.get(), first, second + 1),
+            u"```mermaid\nflowchart LR\n  A --> B\n```\nBetween them.\n```mermaid\nsequenceDiagram\n  "
             "Alice->>Bob: Hello\n```"_s
         );
 

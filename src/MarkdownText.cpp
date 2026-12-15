@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMimeData>
 #include <QQmlEngine>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -20,6 +21,18 @@ namespace kode::plugins::markdown
 
 namespace
 {
+
+// Without the line breaks around it: a run's paragraphs are apart by blank lines.
+QString withoutBlankLines(const QString &text)
+{
+    const auto shown{[](QChar character) { return character != u'\n'; }};
+    const auto first{std::ranges::find_if(text, shown)};
+    if (first == text.end()) {
+        return {};
+    }
+    const auto last{std::ranges::find_if(text | std::views::reverse, shown).base()};
+    return text.sliced(std::distance(text.begin(), first), std::distance(first, last));
+}
 
 // Where each line starts, and past the text's end.
 QList<qsizetype> lineStarts(const QString &text)
@@ -179,6 +192,26 @@ void MarkdownText::place(qsizetype from)
 
 QString MarkdownText::markdownOf(qint32 start, qint32 end) const
 {
+    return piecesOf(start, end, [](const QTextDocumentFragment &fragment) { return fragment.toMarkdown().trimmed(); });
+}
+
+QString MarkdownText::plainTextOf(qint32 start, qint32 end) const
+{
+    return piecesOf(
+        start,
+        end,
+        [](const QTextDocumentFragment &fragment) { return withoutBlankLines(fragment.toPlainText()); },
+        false
+    );
+}
+
+QString MarkdownText::piecesOf(
+    qint32 start,
+    qint32 end,
+    const std::function<QString(const QTextDocumentFragment &)> &textOf,
+    bool asWritten
+) const
+{
     if (m_document == nullptr || m_starts.size() != m_parts.size()) {
         return {};
     }
@@ -186,7 +219,7 @@ QString MarkdownText::markdownOf(qint32 start, qint32 end) const
     const qint32 last{document->characterCount() - 1};
     start = std::clamp(start, 0, last);
     end = std::clamp(end, start, last);
-    if (start == 0 && end == last) {
+    if (asWritten && start == 0 && end == last) {
         return m_markdown;
     }
     QStringList pieces;
@@ -196,23 +229,31 @@ QString MarkdownText::markdownOf(qint32 start, qint32 end) const
         if (end <= partStart || start >= partEnd) {
             continue;
         }
-        if (start <= partStart && end >= partEnd) {
-            pieces.emplace_back(m_parts.at(index).text);
+        const Part &part{m_parts.at(index)};
+        // A drawing has no text but its source; a whole run as written.
+        if (!part.image.isEmpty() || (asWritten && start <= partStart && end >= partEnd)) {
+            pieces.emplace_back(asWritten ? part.text : part.text.trimmed());
             continue;
         }
         QTextCursor cursor{document};
         cursor.setPosition(std::max(start, partStart));
         cursor.setPosition(std::min(end, partEnd), QTextCursor::KeepAnchor);
-        pieces.emplace_back(cursor.selection().toMarkdown().trimmed());
+        pieces.emplace_back(textOf(cursor.selection()));
     }
     return pieces.join(u'\n');
 }
 
 void MarkdownText::copy(qint32 start, qint32 end) const
 {
-    if (const QString text{markdownOf(start, end)}; !text.isEmpty()) {
-        QGuiApplication::clipboard()->setText(text);
+    const QString text{plainTextOf(start, end)};
+    if (text.isEmpty()) {
+        return;
     }
+    auto data{std::make_unique<QMimeData>()};
+    data->setText(text);
+    data->setData(u"text/markdown"_s, markdownOf(start, end).toUtf8());
+    // The clipboard owns it.
+    QGuiApplication::clipboard()->setMimeData(data.release());
 }
 
 } // namespace kode::plugins::markdown

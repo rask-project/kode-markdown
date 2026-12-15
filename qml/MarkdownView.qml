@@ -7,7 +7,7 @@ import Rask.Platform
 // manifest's depends: ["markdown"]; the Agents' chat): headings, lists,
 // emphasis, code, tables and links (opened by the system), math and Mermaid
 // diagrams drawn as the editor draws them, in one text: a selection crosses
-// them and ⌘C copies its Markdown. `marked`: a find's text (its options
+// them and ⌘C copies it as it reads, its Markdown along. `marked`: a find's text (its options
 // markedCaseSensitive, markedRegularExpression; markedCurrent: the one a find
 // shows), its matches marked (Rask's TextMarks); markedY() where the first one is.
 TextEdit {
