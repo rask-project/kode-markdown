@@ -1,5 +1,7 @@
 #include "MarkdownText.h"
 
+#include "Html.h"
+
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QImage>
@@ -173,7 +175,7 @@ void MarkdownText::place(qsizetype from)
         }
         m_starts.emplace_back(cursor.position());
         if (part.image.isEmpty()) {
-            cursor.insertMarkdown(part.text);
+            cursor.insertMarkdown(importable(part.text));
             continue;
         }
         // Its height known at once: the image read here, its width scaled down to the text's.

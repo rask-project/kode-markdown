@@ -23,6 +23,8 @@ add_library(markdown_core STATIC
     src/MarkdownLooks.cpp
     src/Editing.h
     src/Editing.cpp
+    src/Html.h
+    src/Html.cpp
 )
 target_include_directories(markdown_core PUBLIC src)
 target_link_libraries(markdown_core PUBLIC md4c KodeSdk::Sdk Qt6::Core)

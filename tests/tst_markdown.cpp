@@ -1,4 +1,5 @@
 #include "Editing.h"
+#include "Html.h"
 #include "MarkdownLooks.h"
 
 #include <QFile>
@@ -337,6 +338,43 @@ private slots:
         QCOMPARE(applied(text, editing::image(text, 0, 4, u"c.png"_s)), u"![text](c.png)"_s);
         QCOMPARE(applied(text, editing::footnote(text, 4, 4)), u"text[^1]\n\n[^1]: "_s);
         QCOMPARE(applied(text, editing::codeBlock(text, 0, 4)), u"```\ntext\n```"_s);
+    }
+
+    // QTextDocument's importer takes the text after a tag left open as HTML: a '<' that opens none escaped.
+    void importableKeepsOnlyHtmlThatCloses()
+    {
+        using markdown::importable;
+        QCOMPARE(importable(u"Plain text, a > b."_s), u"Plain text, a > b."_s);
+        QCOMPARE(importable(u"a < b and b > c"_s), u"a < b and b > c"_s);
+        QCOMPARE(
+            importable(u"std::vector<int> and Vec<T>, then more."_s),
+            u"std::vector&lt;int> and Vec&lt;T>, then more."_s
+        );
+        QCOMPARE(importable(u"Use <file> and </end>."_s), u"Use &lt;file> and &lt;/end>."_s);
+        // An element's tag left open: text too.
+        QCOMPARE(importable(u"The <div> element."_s), u"The &lt;div> element."_s);
+        // HTML that closes: shown.
+        QCOMPARE(
+            importable(u"<b>bold</b> and <span style=\"color:red\">red</span>"_s),
+            u"<b>bold</b> and <span style=\"color:red\">red</span>"_s
+        );
+        QCOMPARE(importable(u"<div>\n<p>One</p>\n</div>"_s), u"<div>\n<p>One</p>\n</div>"_s);
+        // Void elements closed, as the importer counts them.
+        QCOMPARE(importable(u"one<br>two<br/><img src=\"a.png\">"_s), u"one<br/>two<br/><img src=\"a.png\"/>"_s);
+        // Inside a closed pair, one left open stays text.
+        QCOMPARE(importable(u"<b>x <i> y</b>"_s), u"<b>x &lt;i> y</b>"_s);
+        // Links and comments as they are.
+        QCOMPARE(
+            importable(u"See <https://qt.io> or <a@b.org>. <!-- note -->"_s),
+            u"See <https://qt.io> or <a@b.org>. <!-- note -->"_s
+        );
+        QCOMPARE(importable(u"<std::vector>"_s), u"&lt;std::vector>"_s);
+        // Code as written.
+        QCOMPARE(importable(u"`Vec<T>` and ``a <b> `c` ``, Vec<T>"_s), u"`Vec<T>` and ``a <b> `c` ``, Vec&lt;T>"_s);
+        QCOMPARE(
+            importable(u"```cpp\nstd::vector<int> v;\n```\nVec<T>\n~~~~\n<T>\n~~~~"_s),
+            u"```cpp\nstd::vector<int> v;\n```\nVec&lt;T>\n~~~~\n<T>\n~~~~"_s
+        );
     }
 };
 

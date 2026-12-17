@@ -5,6 +5,7 @@
 #include <QQuickTextDocument>
 #include <QStandardPaths>
 #include <QTest>
+#include <QTextCursor>
 #include <QTextDocument>
 
 #include <memory>
@@ -84,6 +85,34 @@ private slots:
         const qint32 last{document->characterCount() - 1};
         QCOMPARE(plainTextOf(view.get(), 0, last), u"Run softwareupdate --list then reboot.\nls -l"_s);
         QCOMPARE(markdownOf(view.get(), 0, last), view->property("markdown").toString());
+    }
+
+    // Angle brackets that open no HTML shown as written, the text after them too; HTML that closes, as HTML.
+    void showsTextAfterStrayTags()
+    {
+        QQmlEngine engine;
+        for (const QString &folder : QString{KODE_QML_DIRS}.split(u'|', Qt::SkipEmptyParts)) {
+            engine.addImportPath(folder);
+        }
+        QQmlComponent component{&engine};
+        component.setData(
+            "import QtQuick\nimport KodePlugins.Markdown\n"
+            "TextEdit { id: view; property string markdown; width: 600; wrapMode: TextEdit.Wrap; textFormat: "
+            "TextEdit.MarkdownText;\n"
+            "readonly property MarkdownText content: MarkdownText { document: view.textDocument; markdown: "
+            "view.markdown } }",
+            QUrl{u"file:///view.qml"_s}
+        );
+        std::unique_ptr<QObject> view{component.create()};
+        QVERIFY2(view != nullptr, qPrintable(component.errorString()));
+        view->setProperty("markdown", u"A Vec<T> of <int>, a <b>bold</b> word.\n\nThe end."_s);
+        QTextDocument *const document{view->property("textDocument").value<QQuickTextDocument *>()->textDocument()};
+        QTRY_VERIFY(document->toPlainText().contains(u"The end."_s));
+        QVERIFY(document->toPlainText().startsWith(u"A Vec<T> of <int>, a bold word."_s));
+        const qint32 bold{static_cast<qint32>(document->toPlainText().indexOf(u"bold"_s))};
+        QTextCursor cursor{document};
+        cursor.setPosition(bold + 1);
+        QCOMPARE(cursor.charFormat().fontWeight(), QFont::Bold);
     }
 
     // A16: one text, its drawings images in it; a selection's Markdown as written. MarkdownView's
